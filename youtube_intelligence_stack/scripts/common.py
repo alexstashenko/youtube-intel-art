@@ -37,10 +37,10 @@ STOPWORDS = {
 }
 
 TARGET_KEYWORDS = {
-    "ai agents", "multi-agent", "multi agent", "agent framework", "agent runtime",
-    "agent memory", "memory", "automation", "ai automation", "workflow", "orchestration",
-    "knowledge management", "customer support automation", "productivity", "no-code automation",
-    "platform risk", "vendor lock-in", "reliability", "operations", "agents", "agent",
+    "artist statement", "artist cv", "artist resume", "portfolio", "gallery", "open call",
+    "exhibition", "art consulting", "art business", "sell art", "art career", "art submission",
+    "gallerist", "curator", "art market", "painting", "портфолио", "художник", "галерея",
+    "выставка", "artist bio", "art grant", "residency", "консалтинг", "продажа картин",
 }
 
 

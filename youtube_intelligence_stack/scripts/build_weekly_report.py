@@ -30,34 +30,71 @@ from common import (
 
 
 PAIN_PATTERNS = {
-    "rate limits and quotas": ["rate limit", "quota", "usage cap", "token cap", "limit hit"],
-    "pricing pressure": ["too expensive", "pricing", "cost", "credits", "subscription", "expensive"],
-    "fragile reliability": ["outage", "downtime", "broken", "stopped working", "buggy", "fails", "unreliable"],
-    "memory and context pain": ["memory", "context window", "forgets", "lost context", "context limit"],
-    "setup and complexity": ["hard to set up", "setup", "config", "installation", "too complex", "complexity", "difficult"],
-    "speed and latency": ["slow", "latency", "takes forever", "too long", "waiting", "sluggish"],
+    "страх отказа галереи": ["отказали", "не взяли", "не приняли", "rejection", "refused", "turned down", "rejected"],
+    "сложности с artist statement": ["statement", "не знаю как", "не понимаю", "don't know what to write", "what to write", "struggling with"],
+    "проблемы с ценообразованием": ["цена", "сколько стоить", "pricing", "how to price", "undervalued", "underpriced", "дёшево", "дешево"],
+    "трудности с продажами": ["не продаётся", "не продается", "не покупают", "can't sell", "nobody buys", "no sales", "нет продаж"],
+    "непонимание галерейного процесса": ["не отвечают", "gallery doesn't respond", "hard to get in", "как подойти", "с чего начать", "куда обращаться"],
 }
 
+# Слова, сигнализирующие о смене подхода/площадки — только в арт-контексте
 MIGRATION_PATTERNS = [
-    "migrat", "switch", "moving from", "replace", "replacing", "left ", "dropped ", "vs ", "instead of",
+    # Уход с платформ продажи
+    "left etsy", "quit etsy", "left saatchi", "left artsy", "stopped selling on",
+    "leaving etsy", "leaving saatchi", "leaving artsy",
+    # Смена модели работы с галереями
+    "without galleries", "without a gallery", "instead of galleries", "bypass gallery",
+    "gallery free", "direct to collector", "self-represent", "gallery alternative",
+    "no gallery", "ditched the gallery",
+    # ИИ вместо ручного труда художника
+    "ai instead of", "chatgpt instead", "ai replaced", "ai writes my",
+    # Русскоязычные
+    "без галереи", "вместо галереи", "ушла из галереи", "ушёл из галереи",
+    "бросила галерею", "бросил галерею", "самостоятельно без", "напрямую покупателю",
 ]
 
+# Слова, сигнализирующие о рисках для художника — только в арт-контексте
 RISK_PATTERNS = [
-    "ban", "policy", "copyright", "takedown", "pricing", "rate limit", "quota", "deprec", "sunset", "outage",
-    "downtime", "blocked", "compliance", "risk",
+    # Мошенничество и обман
+    "gallery scam", "vanity gallery", "pay to exhibit", "pay to enter", "open call fee",
+    "галерея мошенничество", "мошенническая галерея", "обман художников", "развод галерея",
+    # Изменение комиссий и условий площадок
+    "etsy fees", "etsy fee increase", "etsy banning", "saatchi art fee", "artsy fee",
+    "platform fee increase", "commission raised", "gallery commission",
+    "комиссия галереи", "процент галереи",
+    # Отказ галерей от ИИ-арта
+    "ai art banned", "galleries reject ai", "no ai art", "not accept ai",
+    "won't show ai", "ai art policy", "reject ai", "ban ai art",
+    # Кража и авторские права
+    "art theft", "stolen artwork", "copied my art", "art copyright",
+    "plagiar", "украли работу", "скопировали картину", "украли картину",
 ]
+
+# Арт-контекст: видео должно содержать хотя бы одно из этих слов,
+# иначе оно не попадёт в раздел "Что меняется на рынке"
+ART_CONTEXT_WORDS = [
+    "art", "artist", "gallery", "painting", "artwork", "portfolio", "exhibition",
+    "sculptor", "curator", "canvas", "etsy", "saatchi", "artsy", "open call",
+    "художник", "галерея", "картин", "выставк", "искусств", "творч", "портфолио",
+]
+
+
+def is_art_related(text: str) -> bool:
+    """Возвращает True, если текст содержит арт-контекст."""
+    t = text.lower()
+    return any(word in t for word in ART_CONTEXT_WORDS)
 
 HOOK_PATTERNS = {
-    "comparison / replacement": [" vs ", "replace", "instead of", "better than", "switch"],
-    "step-by-step build": ["how to", "build", "tutorial", "guide", "walkthrough"],
-    "market map / trend read": ["trend", "future", "landscape", "what changed", "state of"],
-    "architecture deep dive": ["architecture", "mcp", "memory", "multi-agent", "agent stack"],
-    "live proof / teardown": ["demo", "case study", "teardown", "reaction", "review"],
+    "пошаговая инструкция": ["how to", "как ", "step by step", "guide", "tutorial", "инструкция", "пошагово", "walkthrough"],
+    "разбор примеров и ошибок": ["example", "пример", "ошибка", "mistake", "avoid", "don't", "не делай", "critique", "разбор", "review"],
+    "сравнение площадок и галерей": [" vs ", "versus", "compare", "best ", "top ", "лучшие", "сравнение", "выбор"],
+    "история успеха художника": ["how i ", "как я", "my journey", "success", "с нуля", "from zero", "мой опыт", "я продала", "я продал"],
+    "рынок и тренды": ["trend", "future", "market", "2024", "2025", "рынок", "тренд", "что изменилось", "state of"],
 }
 
 AI_OPS_KEYWORDS = {
-    "operations", "workflow", "automation", "team", "telegram", "knowledge", "memory", "agent", "agents",
-    "orchestration", "mcp", "monitoring", "handoff", "reporting",
+    "artist", "gallery", "portfolio", "exhibition", "statement", "curator", "submission",
+    "open call", "painting", "art market", "художник", "галерея", "выставка", "портфолио",
 }
 
 
@@ -328,7 +365,7 @@ def extract_migration_signals(videos, comment_sets):
     hits = []
     for row in videos:
         hay = " ".join([row.get("title") or "", row.get("description_snippet") or ""]).lower()
-        if any(pattern in hay for pattern in MIGRATION_PATTERNS):
+        if is_art_related(hay) and any(pattern in hay for pattern in MIGRATION_PATTERNS):
             hits.append({
                 "type": "video",
                 "video_id": row.get("video_id"),
@@ -338,6 +375,9 @@ def extract_migration_signals(videos, comment_sets):
             })
     for entry in comment_sets:
         meta = entry["meta"]
+        meta_hay = " ".join([meta.get("title") or "", meta.get("channel_name") or ""]).lower()
+        if not is_art_related(meta_hay):
+            continue
         for row in entry["rows"][:50]:
             text = (row.get("text") or "").lower()
             if any(pattern in text for pattern in MIGRATION_PATTERNS):
@@ -363,7 +403,7 @@ def extract_risk_signals(videos, comment_sets):
     hits = []
     for row in videos:
         hay = " ".join([row.get("title") or "", row.get("description_snippet") or ""]).lower()
-        if any(pattern in hay for pattern in RISK_PATTERNS):
+        if is_art_related(hay) and any(pattern in hay for pattern in RISK_PATTERNS):
             hits.append({
                 "video_id": row.get("video_id"),
                 "title": row.get("title"),
@@ -372,6 +412,9 @@ def extract_risk_signals(videos, comment_sets):
             })
     for entry in comment_sets:
         meta = entry["meta"]
+        meta_hay = " ".join([meta.get("title") or "", meta.get("channel_name") or ""]).lower()
+        if not is_art_related(meta_hay):
+            continue
         for row in entry["rows"][:50]:
             text = (row.get("text") or "").lower()
             if any(pattern in text for pattern in RISK_PATTERNS):
@@ -411,38 +454,38 @@ def extract_hook_patterns(videos):
 def build_content_strategy_ideas(pains, migration_signals, hooks):
     ideas = []
     if migration_signals:
-        ideas.append("Map migrations between AI stacks: who is switching, why they move, and what that means for builders and operators.")
+        ideas.append("Разбери переходы между площадками и галереями: кто уходит, почему и что это значит для художника.")
     if pains:
         label = pains[0][0]
-        ideas.append(f"Create a practical content asset around '{label}': show how to avoid that pain and where the market is breaking.")
+        ideas.append(f"Создай контент вокруг боли «{label}»: покажи, как её избежать и где рынок ломается.")
     if hooks:
-        ideas.append(f"Use the '{hooks[0]['label']}', format because the pattern is already attracting audience attention.")
+        ideas.append(f"Используй формат «{hooks[0]['label']}» — он уже работает в нише и собирает аудиторию.")
     if not ideas:
-        return ["Insufficient evidence: collect more videos/comments before recommending content actions."]
+        return ["Недостаточно данных: собери больше видео и комментариев перед рекомендациями."]
     return list(dict.fromkeys(ideas))[:3]
 
 
 def build_operations_ideas(pains, risk_signals, hooks):
     ideas = []
     if pains:
-        ideas.append(f"Create a practical workflow breakdown around '{pains[0][0]}': show how to solve it with process instead of manual heroics.")
+        ideas.append(f"Сделай пошаговый разбор боли «{pains[0][0]}»: как решить её системно, а не вручную каждый раз.")
     if risk_signals:
-        ideas.append("Create a platform-risk brief: what breaks, where vendor lock-in appears, and how to design fallback chains.")
+        ideas.append("Составь бриф рисков площадки: что ломается, где возникает зависимость от галереи или платформы.")
     if hooks:
-        ideas.append(f"Use the '{hooks[0]['label']}' format for education: less abstraction, more operational walkthrough.")
+        ideas.append(f"Применяй формат «{hooks[0]['label']}» для обучения: меньше теории, больше операционных шагов.")
     if not ideas:
-        return ["Insufficient evidence: collect more videos/comments before recommending workflow actions."]
+        return ["Недостаточно данных для рекомендаций по процессам."]
     return list(dict.fromkeys(ideas))[:3]
 
 
 def build_proof_assets(migration_signals, risks, hooks):
     assets = []
     if migration_signals:
-        assets.append("Migration Radar: a short Markdown note mapping switches between tools, platforms, workflows, and adjacent stacks.")
+        assets.append("Радар переходов: короткая заметка с картой смен площадок, галерей и инструментов в нише.")
     if risks:
-        assets.append("Platform Risk Brief: a compact weekly memo about limits, pricing, policy risk, and reliability signals.")
+        assets.append("Бриф рисков: компактное еженедельное резюме о лимитах, комиссиях и рисках площадки.")
     if hooks and len(assets) < 3:
-        assets.append(f"Hook Swipefile: 10 titles and narrative patterns in the '{hooks[0]['label']}', that can be adapted to your context.")
+        assets.append(f"Свайп-файл хуков: 10 заголовков и нарративных паттернов в формате «{hooks[0]['label']}» для адаптации.")
     return assets[:3]
 
 
@@ -509,7 +552,7 @@ def clean_snippet(text: str, limit: int = 160) -> str:
     return text[: limit - 1] + "…" if len(text) > limit else text
 
 
-def render_report(*, days: int, generated_at: str, top_videos, pains, migration_signals, risk_signals, hooks, content_strategy_ideas, operations_ideas, proof_assets, search_rows_count, snapshots_count, comment_sets_count, search_health, filter_accounting: dict[str, int] | None = None) -> str:
+def render_report(*, days: int, generated_at: str, queries: list[str] | None = None, top_videos, pains, migration_signals, risk_signals, hooks, content_strategy_ideas, operations_ideas, proof_assets, search_rows_count, snapshots_count, comment_sets_count, search_health, filter_accounting: dict[str, int] | None = None) -> str:
     filter_accounting = filter_accounting or {
         "candidates_before_filters": search_rows_count,
         "kept": len(top_videos or []),
@@ -518,108 +561,86 @@ def render_report(*, days: int, generated_at: str, top_videos, pains, migration_
         "removed_by_min_views": 0,
         "removed_by_min_comments": 0,
     }
+    date_str = generated_at[:10]
     lines = []
-    lines.append("# YouTube Intelligence Weekly Report\n")
-    lines.append(f"- Generated at: {generated_at}")
-    lines.append(f"- Lookback window: last {days} days")
-    lines.append(f"- Search rows: {search_rows_count}")
-    lines.append(f"- Snapshot rows: {snapshots_count}")
-    lines.append(f"- Comment sets: {comment_sets_count}")
-    lines.append(f"- Search fallback hits: {search_health['fallback_hits']} / {search_health['queries_total']}")
-    lines.append(f"- Search hard failures: {search_health['hard_failures']}")
-    lines.append("- Filter accounting:")
-    lines.append(f"  - Candidates before filters: {filter_accounting.get('candidates_before_filters', 0)}")
-    lines.append(f"  - Kept: {filter_accounting.get('kept', 0)}")
-    lines.append(f"  - Removed by age/date: {filter_accounting.get('removed_by_age', 0)}")
-    lines.append(f"  - Removed by missing publication date: {filter_accounting.get('removed_by_missing_publication_date', 0)}")
-    lines.append(f"  - Removed by min views: {filter_accounting.get('removed_by_min_views', 0)}")
-    lines.append(f"  - Removed by min comments: {filter_accounting.get('removed_by_min_comments', 0)}\n")
+    lines.append(f"# YouTube-разведка: арт-консалтинг для художников\n")
+    lines.append(f"*{date_str} · проанализировано {filter_accounting.get('kept', search_rows_count)} видео*\n")
 
-    lines.append("## Executive read")
+    if queries:
+        lines.append("## Запросы поиска")
+        for q in queries:
+            lines.append(f"- {q}")
+        lines.append("")
+
+    lines.append("## Коротко")
     if top_videos:
-        lines.append("This run surfaced usable evidence: repeated titles, public metrics, narrative patterns, replacement language, and source links for your content, product, or operating workflow.\n")
+        kept = filter_accounting.get('kept', len(top_videos))
+        lines.append(f"Найдено {kept} видео по {len(queries or [])} запросам. "
+                     f"Ниже — что смотреть, о чём говорят зрители и какие форматы работают в нише.\n")
     else:
-        lines.append("Evidence insufficient: this run did not surface videos after filters. Treat the output as a run-status note, not as market insight.\n")
+        lines.append("Видео по заданным запросам не найдено. Попробуй расширить запросы или снять фильтр по просмотрам.\n")
 
-    lines.append("## 1. Top videos by signal")
+    lines.append("## 1. Видео, которые стоит посмотреть")
     if top_videos:
         for row in top_videos[:10]:
-            c = row.get("score_components") or {}
-            lines.append(
-                f"- **{row.get('title') or 'Untitled'}** | score: {row.get('signal_score')} | "
-                f"channel: {row.get('channel_name') or 'Unknown'} | "
-                f"URL: {row.get('video_url') or 'unavailable'} | "
-                f"relevance={c.get('topical_relevance')} freshness={c.get('freshness')} intensity={c.get('signal_intensity')} repeatability={c.get('repeatability')} usefulness={c.get('usefulness')} | "
-                f"queries: {', '.join(row.get('queries') or [])}"
-            )
+            title = row.get("title") or "Без названия"
+            channel = row.get("channel_name") or "канал неизвестен"
+            url = row.get("video_url") or ""
+            topic = ", ".join(row.get("queries") or [])
+            url_part = f" — [смотреть]({url})" if url else ""
+            topic_part = f"\n  *тема: {topic}*" if topic else ""
+            lines.append(f"- **{title}** / {channel}{url_part}{topic_part}")
     else:
-        lines.append("- No surfaced videos after filters. Treat this report as insufficient evidence, not an insight.")
+        lines.append("- Видео не найдено.")
     lines.append("")
 
-    lines.append("## 2. Top repeated pains from comments")
+    lines.append("## 2. О чём спрашивают и жалуются художники")
     if pains:
         for label, count, evidence in pains:
-            lines.append(f"- **{label}** - {count} hits")
+            lines.append(f"- **{label}** — {count} упоминаний в комментариях")
             for video_id, snippet in evidence[:2]:
-                lines.append(f"  - {video_id}: {clean_snippet(snippet)}")
+                lines.append(f"  > {clean_snippet(snippet)}")
     else:
-        lines.append("- Not enough comment evidence yet. Run the comments layer on more surfaced videos.")
+        lines.append("- Пока мало комментариев для анализа. При следующем запуске данных станет больше.")
     lines.append("")
 
-    lines.append("## 3. Migration / replacement signals")
-    if migration_signals:
-        for item in migration_signals:
-            lines.append(f"- **{item.get('title') or item.get('video_id')}** | {item.get('channel_name') or 'Unknown'} | {item.get('reason')}")
-    else:
-        lines.append("- Clear migration signals not detected in the current local sample.")
-    lines.append("")
-
-    lines.append("## 4. Platform risk signals")
-    if risk_signals:
-        for item in risk_signals:
-            lines.append(f"- **{item.get('title') or item.get('video_id')}** | {item.get('channel_name') or 'Unknown'} | {item.get('reason')}")
-    else:
-        lines.append("- Clear platform risk signals not detected in the current local sample.")
-    lines.append("")
-
-    lines.append("## 5. Strongest hooks / narrative patterns")
+    lines.append("## 3. Форматы, которые собирают аудиторию")
     if hooks:
         for hook in hooks:
-            lines.append(f"- **{hook['label']}** - {hook['count']} matches")
+            lines.append(f"- **{hook['label']}** — {hook['count']} видео используют этот формат")
             for example in hook["examples"][:2]:
                 lines.append(f"  - {example}")
     else:
-        lines.append("- Hook patterns need more surfaced titles to become meaningful.")
+        lines.append("- Нужно больше видео для выявления форматов.")
     lines.append("")
 
-    lines.append("## 6. Content strategy ideas")
-    if content_strategy_ideas:
-        for idea in content_strategy_ideas:
+    lines.append("## 4. Что меняется на рынке")
+    market_items = (migration_signals or []) + (risk_signals or [])
+    seen_market: set = set()
+    unique_market = []
+    for item in market_items:
+        key = item.get("video_id")
+        if key and key not in seen_market:
+            unique_market.append(item)
+            seen_market.add(key)
+    if unique_market:
+        for item in unique_market[:8]:
+            title = item.get("title") or item.get("video_id") or "—"
+            channel = item.get("channel_name") or ""
+            channel_part = f" / {channel}" if channel else ""
+            lines.append(f"- **{title}**{channel_part}")
+    else:
+        lines.append("- Заметных изменений в нише не выявлено.")
+    lines.append("")
+
+    lines.append("## 5. Идеи — что можно сделать")
+    all_ideas = list(dict.fromkeys((content_strategy_ideas or []) + (operations_ideas or [])))
+    if all_ideas:
+        for idea in all_ideas[:5]:
             lines.append(f"- {idea}")
     else:
-        lines.append("- No recommendation due to insufficient evidence.")
+        lines.append("- Недостаточно данных для конкретных рекомендаций.")
     lines.append("")
-
-    lines.append("## 7. Workflow / operations ideas")
-    if operations_ideas:
-        for idea in operations_ideas:
-            lines.append(f"- {idea}")
-    else:
-        lines.append("- No recommendation due to insufficient evidence.")
-    lines.append("")
-
-    lines.append("## 8. Proof assets / examples worth adapting")
-    if proof_assets:
-        for asset in proof_assets:
-            lines.append(f"- {asset}")
-    else:
-        lines.append("- none")
-    lines.append("")
-
-    lines.append("## Infra note")
-    lines.append(f"- Active search providers this window: {search_health['providers']}")
-    lines.append("- If fallback hits grow, treat it as a reliability signal: the run is surviving through backup paths/cache instead of failing completely.")
-    lines.append("- The next quality gain should come from stronger search coverage and better signal scoring, not from more noise.\n")
 
     return "\n".join(lines).strip() + "\n"
 
@@ -657,10 +678,19 @@ def main() -> None:
     proof_assets = build_proof_assets(migration_signals, risk_signals, hooks)
     search_health = summarize_search_health(query_runs)
 
+    seen_q: set[str] = set()
+    unique_queries: list[str] = []
+    for qr in query_runs:
+        q = qr.get("query") or ""
+        if q and q not in seen_q:
+            unique_queries.append(q)
+            seen_q.add(q)
+
     generated_at = now_utc().replace(microsecond=0).isoformat()
     report = render_report(
         days=args.days,
         generated_at=generated_at,
+        queries=unique_queries,
         top_videos=merged_videos,
         pains=pains,
         migration_signals=migration_signals,
