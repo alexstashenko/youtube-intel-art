@@ -478,6 +478,95 @@ def build_operations_ideas(pains, risk_signals, hooks):
     return list(dict.fromkeys(ideas))[:3]
 
 
+def is_russian_title(title: str) -> bool:
+    return any('Ѐ' <= c <= 'ӿ' for c in (title or ""))
+
+
+def build_analyst_commentary(merged_videos, pains, hooks, queries) -> list[str]:
+    """Генерирует аналитические выводы на основе данных прогона."""
+    points = []
+
+    # 1. Русскоязычный контент vs английский
+    top20 = merged_videos[:20]
+    ru = [v for v in top20 if is_russian_title(v.get("title") or "")]
+    total = len(top20)
+    if total > 0:
+        if len(ru) == 0:
+            points.append(
+                f"**Русскоязычного контента по теме практически нет** — в топ-{total} видео ни одного на русском. "
+                f"Это прямая возможность: аудитория ищет, конкуренции нет."
+            )
+        elif len(ru) <= 2:
+            points.append(
+                f"**Русскоязычный контент крайне редкий** — {len(ru)} из {total} топ-видео на русском. "
+                f"Основные конкуренты работают на английском."
+            )
+        else:
+            points.append(
+                f"**Русскоязычный контент присутствует** — {len(ru)} из {total} топ-видео на русском. "
+                f"Ниша освоена, но есть место для более качественных материалов."
+            )
+
+    # 2. Уровень конкуренции по просмотрам
+    if merged_videos:
+        top10_views = [safe_int(v.get("views")) for v in merged_videos[:10] if safe_int(v.get("views")) > 0]
+        if top10_views:
+            avg_views = sum(top10_views) / len(top10_views)
+            if avg_views >= 500_000:
+                points.append(
+                    f"**Конкуренция высокая** — топ-видео набирают в среднем {int(avg_views / 1000)}К просмотров. "
+                    f"Входить стоит через узкую специализацию или русскоязычный сегмент."
+                )
+            elif avg_views >= 50_000:
+                points.append(
+                    f"**Конкуренция средняя** — топ-видео набирают в среднем {int(avg_views / 1000)}К просмотров. "
+                    f"Место для новых авторов есть."
+                )
+            else:
+                points.append(
+                    f"**Конкуренция низкая** — топ-видео набирают в среднем {int(avg_views / 1000)}К просмотров. "
+                    f"Ниша открыта, первые материалы будут хорошо видны."
+                )
+
+    # 3. Главная боль → что это значит для услуги
+    if pains:
+        label, count, _ = pains[0]
+        points.append(
+            f"**Главная боль — «{label}»** ({count} упоминаний в комментариях). "
+            f"Это не просто тема для контента — сигнал о том, что люди не понимают базовых вещей "
+            f"и готовы платить за помощь."
+        )
+
+    # 4. Доминирующий формат → вывод для создания контента
+    if hooks:
+        h = hooks[0]
+        points.append(
+            f"**Формат «{h['label']}» доминирует** ({h['count']} видео из выборки). "
+            f"Аудитория хочет конкретных шагов, а не теории — учитывай это и в контенте, "
+            f"и в структуре консультаций."
+        )
+
+    # 5. Пустые запросы → незакрытые ниши
+    if queries:
+        # Определяем запросы, по которым в топе нет ни одного видео
+        queries_in_top = set()
+        for v in merged_videos[:30]:
+            for q in (v.get("queries") or []):
+                queries_in_top.add(q.lower().strip())
+        empty = [q for q in queries if q.lower().strip() not in queries_in_top]
+        if empty:
+            sample = ", ".join(f'«{q}»' for q in empty[:3])
+            points.append(
+                f"**Незакрытые запросы** — по темам {sample} в топе не нашлось релевантных видео. "
+                f"Это потенциально пустые ниши: если туда зайти первым, поисковый трафик достанется без борьбы."
+            )
+
+    if not points:
+        points.append("Данных пока мало для аналитических выводов. Запусти прогон с большим числом запросов.")
+
+    return points
+
+
 def build_proof_assets(migration_signals, risks, hooks):
     assets = []
     if migration_signals:
@@ -552,7 +641,7 @@ def clean_snippet(text: str, limit: int = 160) -> str:
     return text[: limit - 1] + "…" if len(text) > limit else text
 
 
-def render_report(*, days: int, generated_at: str, queries: list[str] | None = None, top_videos, pains, migration_signals, risk_signals, hooks, content_strategy_ideas, operations_ideas, proof_assets, search_rows_count, snapshots_count, comment_sets_count, search_health, filter_accounting: dict[str, int] | None = None) -> str:
+def render_report(*, days: int, generated_at: str, queries: list[str] | None = None, top_videos, pains, migration_signals, risk_signals, hooks, content_strategy_ideas, operations_ideas, proof_assets, analyst_commentary: list[str] | None = None, search_rows_count, snapshots_count, comment_sets_count, search_health, filter_accounting: dict[str, int] | None = None) -> str:
     filter_accounting = filter_accounting or {
         "candidates_before_filters": search_rows_count,
         "kept": len(top_videos or []),
@@ -642,6 +731,14 @@ def render_report(*, days: int, generated_at: str, queries: list[str] | None = N
         lines.append("- Недостаточно данных для конкретных рекомендаций.")
     lines.append("")
 
+    lines.append("## 6. Выводы аналитика")
+    if analyst_commentary:
+        for point in analyst_commentary:
+            lines.append(f"- {point}")
+    else:
+        lines.append("- Недостаточно данных для выводов.")
+    lines.append("")
+
     return "\n".join(lines).strip() + "\n"
 
 
@@ -686,6 +783,8 @@ def main() -> None:
             unique_queries.append(q)
             seen_q.add(q)
 
+    analyst_commentary = build_analyst_commentary(merged_videos, pains, hooks, unique_queries)
+
     generated_at = now_utc().replace(microsecond=0).isoformat()
     report = render_report(
         days=args.days,
@@ -699,6 +798,7 @@ def main() -> None:
         content_strategy_ideas=content_strategy_ideas,
         operations_ideas=operations_ideas,
         proof_assets=proof_assets,
+        analyst_commentary=analyst_commentary,
         search_rows_count=len(search_rows),
         snapshots_count=len(snapshots),
         comment_sets_count=len(comment_sets),
